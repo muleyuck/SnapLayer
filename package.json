@@ -21,7 +21,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
-    "@j178/prek": "^0.5.3",
+    "@j178/prek": "^0.6.0",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.7",
