@@ -20,6 +20,17 @@ const addLayer = (message: SnapLayerMessage) => {
     snapLayerHost.style.pointerEvents = "auto"
     // Keep the page from treating a press on the layer as an outside click that dismisses its open modal.
     snapLayerHost.addEventListener("pointerdown", (event) => event.stopPropagation())
+    // Focus traps in modals (MUI, Radix) pull focus back when they see it move into the layer.
+    // Blurring the page's element before the layer takes focus gives its focusout no relatedTarget, which Radix ignores,
+    // while the page still gets its blur handlers.
+    snapLayerHost.addEventListener(
+      "pointerdown",
+      () => {
+        if (document.activeElement !== snapLayerHost) (document.activeElement as HTMLElement | null)?.blur()
+      },
+      true,
+    )
+    snapLayerHost.addEventListener("focusin", (event) => event.stopPropagation())
     document.body.appendChild(snapLayerHost)
 
     const shadowHost = snapLayerHost.attachShadow({ mode: "open" })
