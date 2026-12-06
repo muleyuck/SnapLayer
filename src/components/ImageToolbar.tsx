@@ -37,6 +37,36 @@ const buttonCva = cva("cursor-pointer rounded p-0.5 text-sm", {
   },
 })
 
+const MIN_SIZE = 10
+
+interface SizeInputProps {
+  value: number
+  onCommit: (value: number) => void
+  label: string
+}
+
+// Clamping on every keystroke rewrote the field mid-entry (typing 300 gave 1000), so the typed text is kept while
+// editing, only sizes at or above the minimum are applied, and the field shows the size in use again on blur.
+const SizeInput = ({ value, onCommit, label }: SizeInputProps) => {
+  const [draft, setDraft] = useState<string | null>(null)
+  return (
+    <input
+      type="number"
+      min={MIN_SIZE}
+      value={draft ?? value}
+      onChange={(e) => {
+        setDraft(e.target.value)
+        const size = parseInt(e.target.value, 10)
+        if (size >= MIN_SIZE) onCommit(size)
+      }}
+      onBlur={() => setDraft(null)}
+      title={label}
+      aria-label={label}
+      className={inputCva()}
+    />
+  )
+}
+
 interface ImageToolbarProps {
   state: ImageOverlayState
   dispatch: React.ActionDispatch<[action: ImageOverlayAction]>
@@ -110,35 +140,25 @@ export const ImageToolbar = ({ state, dispatch, onDelete, onMoveStart }: ImageTo
       {/* Expandable content */}
       <div className={toolbarCva({ expand: isToolbarExpand })}>
         {/* Size Input */}
-        <input
-          type="number"
-          min={10}
+        <SizeInput
           value={state.size.width}
-          onChange={(e) => {
-            const width = Math.max(10, parseInt(e.target.value, 10) || 10)
+          onCommit={(width) => {
             const newSize = state.lockAspectRatio
-              ? { width, height: Math.max(10, Math.round(width / state.aspectRatio)) }
+              ? { width, height: Math.max(MIN_SIZE, Math.round(width / state.aspectRatio)) }
               : { ...state.size, width }
             dispatch({ type: "SET_SIZE", payload: newSize })
           }}
-          title="Width (px)"
-          aria-label="Width (px)"
-          className={inputCva()}
+          label="Width (px)"
         />
-        <input
-          type="number"
-          min={10}
+        <SizeInput
           value={state.size.height}
-          onChange={(e) => {
-            const height = Math.max(10, parseInt(e.target.value, 10) || 10)
+          onCommit={(height) => {
             const newSize = state.lockAspectRatio
-              ? { width: Math.max(10, Math.round(height * state.aspectRatio)), height }
+              ? { width: Math.max(MIN_SIZE, Math.round(height * state.aspectRatio)), height }
               : { ...state.size, height }
             dispatch({ type: "SET_SIZE", payload: newSize })
           }}
-          title="Height (px)"
-          aria-label="Height (px)"
-          className={inputCva()}
+          label="Height (px)"
         />
         {/* Lock aspect toggle */}
         <button
