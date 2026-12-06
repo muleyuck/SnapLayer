@@ -16,6 +16,10 @@ const addLayer = (message: SnapLayerMessage) => {
   if (!root) {
     const snapLayerHost = document.createElement("div")
     snapLayerHost.id = "snapLayer-host"
+    // Modal libraries such as Radix set `pointer-events: none` on body; the host would inherit it.
+    snapLayerHost.style.pointerEvents = "auto"
+    // Keep the page from treating a press on the layer as an outside click that dismisses its open modal.
+    snapLayerHost.addEventListener("pointerdown", (event) => event.stopPropagation())
     document.body.appendChild(snapLayerHost)
 
     const shadowHost = snapLayerHost.attachShadow({ mode: "open" })
