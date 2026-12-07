@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ImageOverlay } from "@/components/ImageOverlay"
 
@@ -591,6 +592,36 @@ describe("ImageOverlay", () => {
       const widthInput = screen.getByRole("spinbutton", { name: /width/i })
       fireEvent.keyDown(widthInput, { key: "ArrowRight" })
       expect(Number.parseFloat(fieldset.style.left)).toBe(initialLeft)
+    })
+  })
+
+  describe("size inputs", () => {
+    it.each(["Width (px)", "Height (px)"])("takes a typed %s without rewriting it mid-entry", async (name) => {
+      const user = userEvent.setup()
+      render(<ImageOverlay source={{ kind: "html", html: "<h1>Mock</h1>" }} onDelete={mockOnDelete} />)
+      const input = screen.getByRole("spinbutton", { name })
+
+      await user.clear(input)
+      await user.type(input, "300")
+
+      expect(input).toHaveValue(300)
+      expect(screen.getByTitle("HTML preview")).toHaveStyle({ [name === "Width (px)" ? "width" : "height"]: "300px" })
+    })
+
+    it("shows the size in use again when left below the minimum", async () => {
+      const user = userEvent.setup()
+      render(<ImageOverlay source={{ kind: "html", html: "<h1>Mock</h1>" }} onDelete={mockOnDelete} />)
+      const input = screen.getByRole("spinbutton", { name: "Width (px)" })
+      await user.clear(input)
+      await user.type(input, "250")
+      await user.clear(input)
+      await user.type(input, "5")
+      expect(input).toHaveValue(5)
+
+      await user.tab()
+
+      expect(input).toHaveValue(250)
+      expect(screen.getByTitle("HTML preview")).toHaveStyle({ width: "250px" })
     })
   })
 
