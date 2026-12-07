@@ -3,6 +3,12 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ImageOverlay } from "@/components/ImageOverlay"
 
+const { isTrustedEventMock } = vi.hoisted(() => ({ isTrustedEventMock: vi.fn(() => true) }))
+vi.mock("@/shortcuts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/shortcuts")>()),
+  isTrustedEvent: isTrustedEventMock,
+}))
+
 const layerSources = [
   { name: "PNG", source: { kind: "image", dataUrl: "data:image/png;base64,test" } },
   {
@@ -757,6 +763,181 @@ describe("ImageOverlay", () => {
 
       expect(screen.queryByTestId("snap-guide-vertical")).not.toBeInTheDocument()
       expect(screen.queryByTestId("snap-guide-horizontal")).not.toBeInTheDocument()
+    })
+  })
+
+  describe("keyboard shortcuts", () => {
+    const imageSource = { kind: "image", dataUrl: "data:image/png;base64,test" } as const
+    const shortcut = (code: string, init: KeyboardEventInit = {}) =>
+      new KeyboardEvent("keydown", { code, altKey: true, shiftKey: true, bubbles: true, cancelable: true, ...init })
+
+    let originalWidth: number
+    let originalNavigator: Navigator
+
+    beforeEach(() => {
+      isTrustedEventMock.mockReturnValue(true)
+      originalWidth = window.innerWidth
+      originalNavigator = navigator
+    })
+
+    afterEach(() => {
+      vi.stubGlobal("innerWidth", originalWidth)
+      vi.stubGlobal("navigator", originalNavigator)
+    })
+
+    it("toggles layer visibility with Alt+Shift+H pressed on the page body", () => {
+      render(<ImageOverlay source={imageSource} onDelete={mockOnDelete} />)
+
+      act(() => {
+        document.body.dispatchEvent(shortcut("KeyH"))
+      })
+      expect(screen.getByRole("button", { name: "Show layer" })).toBeInTheDocument()
+
+      act(() => {
+        document.body.dispatchEvent(shortcut("KeyH"))
+      })
+      expect(screen.getByRole("button", { name: "Hide layer" })).toBeInTheDocument()
+    })
+
+    it("fits the layer to the viewport with Alt+Shift+F and restores it on the second press", async () => {
+      vi.stubGlobal("innerWidth", 640)
+      render(<ImageOverlay source={imageSource} onDelete={mockOnDelete} />)
+      const layer = screen.getByRole("group", { name: "Draggable layer overlay" })
+      await waitFor(() => expect(layer).toHaveStyle({ width: "400px", height: "300px" }))
+      const original = {
+        left: layer.style.left,
+        top: layer.style.top,
+        width: layer.style.width,
+        height: layer.style.height,
+      }
+
+      act(() => {
+        document.body.dispatchEvent(shortcut("KeyF"))
+      })
+      expect(screen.getByRole("button", { name: "Restore size" })).toBeInTheDocument()
+      expect(layer).toHaveStyle({ left: "0px", top: "0px", width: "640px" })
+
+      act(() => {
+        document.body.dispatchEvent(shortcut("KeyF"))
+      })
+      expect(screen.getByRole("button", { name: "Fit to Viewport" })).toBeInTheDocument()
+      expect(layer).toHaveStyle(original)
+    })
+
+    it("keeps a matched key from page listeners and prevents its default action", () => {
+      render(<ImageOverlay source={imageSource} onDelete={mockOnDelete} />)
+      const bubble = vi.fn()
+      const capture = vi.fn()
+      document.addEventListener("keydown", bubble)
+      window.addEventListener("keydown", capture, true)
+      try {
+        const event = shortcut("KeyH")
+        act(() => {
+          document.body.dispatchEvent(event)
+        })
+        expect(bubble).not.toHaveBeenCalled()
+        expect(capture).not.toHaveBeenCalled()
+        expect(event.defaultPrevented).toBe(true)
+      } finally {
+        document.removeEventListener("keydown", bubble)
+        window.removeEventListener("keydown", capture, true)
+      }
+    })
+
+    it("leaves an unmatched key untouched for the page", () => {
+      render(<ImageOverlay source={imageSource} onDelete={mockOnDelete} />)
+      const event = shortcut("KeyG")
+      const bubble = vi.fn()
+      document.addEventListener("keydown", bubble)
+      try {
+        act(() => {
+          document.body.dispatchEvent(event)
+        })
+        expect(bubble).toHaveBeenCalledTimes(1)
+        expect(event.defaultPrevented).toBe(false)
+        expect(screen.getByRole("button", { name: "Hide layer" })).toBeInTheDocument()
+      } finally {
+        document.removeEventListener("keydown", bubble)
+      }
+    })
+
+    it("ignores untrusted keyboard events", () => {
+      isTrustedEventMock.mockReturnValue(false)
+      render(<ImageOverlay source={imageSource} onDelete={mockOnDelete} />)
+      const bubble = vi.fn()
+      document.addEventListener("keydown", bubble)
+      try {
+        const event = shortcut("KeyH")
+        act(() => {
+          document.body.dispatchEvent(event)
+        })
+        expect(screen.getByRole("button", { name: "Hide layer" })).toBeInTheDocument()
+        expect(bubble).toHaveBeenCalledTimes(1)
+        expect(event.defaultPrevented).toBe(false)
+      } finally {
+        document.removeEventListener("keydown", bubble)
+      }
+    })
+
+    it("stops listening once the layer is unmounted", () => {
+      const { unmount } = render(<ImageOverlay source={imageSource} onDelete={mockOnDelete} />)
+      unmount()
+      const bubble = vi.fn()
+      document.addEventListener("keydown", bubble)
+      try {
+        const event = shortcut("KeyH")
+        document.body.dispatchEvent(event)
+        expect(bubble).toHaveBeenCalledTimes(1)
+        expect(event.defaultPrevented).toBe(false)
+      } finally {
+        document.removeEventListener("keydown", bubble)
+      }
+    })
+
+    it("toggles visibility while focus is in the Width input", () => {
+      render(<ImageOverlay source={imageSource} onDelete={mockOnDelete} />)
+      const input = screen.getByRole("spinbutton", { name: /width/i })
+      input.focus()
+
+      act(() => {
+        input.dispatchEvent(shortcut("KeyH"))
+      })
+      expect(screen.getByRole("button", { name: "Show layer" })).toBeInTheDocument()
+    })
+
+    it("restores the original geometry when the Fit button and Alt+Shift+F share one snapshot", async () => {
+      vi.stubGlobal("innerWidth", 640)
+      const user = userEvent.setup()
+      render(<ImageOverlay source={imageSource} onDelete={mockOnDelete} />)
+      const layer = screen.getByRole("group", { name: "Draggable layer overlay" })
+      await waitFor(() => expect(layer).toHaveStyle({ width: "400px", height: "300px" }))
+      const original = {
+        left: layer.style.left,
+        top: layer.style.top,
+        width: layer.style.width,
+        height: layer.style.height,
+      }
+
+      await user.click(screen.getByRole("button", { name: "Fit to Viewport" }))
+      expect(layer).toHaveStyle({ left: "0px", top: "0px", width: "640px" })
+      act(() => {
+        document.body.dispatchEvent(shortcut("KeyF"))
+      })
+
+      expect(layer).toHaveStyle(original)
+      expect(screen.getByRole("button", { name: "Fit to Viewport" })).toBeInTheDocument()
+    })
+
+    it("shows the platform's shortcut label in the Fit and visibility button titles", () => {
+      vi.stubGlobal("navigator", { platform: "MacIntel" })
+      render(<ImageOverlay source={imageSource} onDelete={mockOnDelete} />)
+
+      const fit = screen.getByRole("button", { name: "Fit to Viewport" })
+      const hide = screen.getByRole("button", { name: "Hide layer" })
+      expect(fit).toHaveAttribute("title", "Fit to Viewport (⌥⇧F)")
+      expect(fit).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+F")
+      expect(hide).toHaveAttribute("title", "Hide layer (⌥⇧H)")
+      expect(hide).toHaveAttribute("aria-keyshortcuts", "Alt+Shift+H")
     })
   })
 })

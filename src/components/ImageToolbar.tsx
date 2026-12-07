@@ -12,8 +12,12 @@ import {
   SettingsIconFilled,
 } from "@/components/Icons"
 import type { ImageOverlayAction, ImageOverlayState } from "@/hooks/imageOverlayReducer"
+import { isMacPlatform, type ShortcutAction, shortcutAriaKeys, shortcutLabel } from "@/shortcuts"
 
 const TOOLBAR_INSET = 8
+
+const titleWithShortcut = (title: string, action: ShortcutAction) =>
+  `${title} (${shortcutLabel(action, isMacPlatform())})`
 
 const toolbarCva = cva("flex items-center gap-1.5 overflow-hidden transition-all duration-150", {
   variants: {
@@ -180,7 +184,8 @@ export const ImageToolbar = ({ state, dispatch, onDelete, onMoveStart }: ImageTo
               payload: { viewport: { width: window.innerWidth, height: window.innerHeight } },
             })
           }
-          title={state.fitSnapshot ? "Restore size" : "Fit to Viewport"}
+          title={titleWithShortcut(state.fitSnapshot ? "Restore size" : "Fit to Viewport", "toggleFit")}
+          aria-keyshortcuts={shortcutAriaKeys("toggleFit")}
           aria-label={state.fitSnapshot ? "Restore size" : "Fit to Viewport"}
           className={buttonCva({ color: "natural", rightSpace: false })}
         >
@@ -190,7 +195,8 @@ export const ImageToolbar = ({ state, dispatch, onDelete, onMoveStart }: ImageTo
         <button
           type="button"
           onClick={() => dispatch({ type: "TOGGLE_VISIBILITY" })}
-          title={state.isVisibleImage ? "Hide layer" : "Show layer"}
+          title={titleWithShortcut(state.isVisibleImage ? "Hide layer" : "Show layer", "toggleVisibility")}
+          aria-keyshortcuts={shortcutAriaKeys("toggleVisibility")}
           aria-label={state.isVisibleImage ? "Hide layer" : "Show layer"}
           className={buttonCva({ color: "natural", rightSpace: false })}
         >
