@@ -10,10 +10,15 @@ export type ShortcutKeyEvent = Pick<
   "code" | "altKey" | "shiftKey" | "ctrlKey" | "metaKey" | "repeat" | "isComposing"
 >
 
-export function matchShortcut(event: ShortcutKeyEvent): ShortcutAction | null {
+// Serialized into the user's HTML by shortcutForwarderScript: reference only parameters and globals.
+export function matchShortcutIn(shortcuts: typeof SHORTCUTS, event: ShortcutKeyEvent): ShortcutAction | null {
   if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return null
   if (event.repeat || event.isComposing) return null
-  return SHORTCUTS.find((shortcut) => shortcut.code === event.code)?.action ?? null
+  return shortcuts.find((shortcut) => shortcut.code === event.code)?.action ?? null
+}
+
+export function matchShortcut(event: ShortcutKeyEvent): ShortcutAction | null {
+  return matchShortcutIn(SHORTCUTS, event)
 }
 
 export function isShortcutAction(value: unknown): value is ShortcutAction {
@@ -41,4 +46,41 @@ export function isMacPlatform(): boolean {
 
 export function isTrustedEvent(event: Event): boolean {
   return event.isTrusted
+}
+
+// Serialized into the user's HTML by shortcutForwarderScript: reference only parameters and globals.
+export function forwardShortcuts(
+  messageType: string,
+  shortcuts: typeof SHORTCUTS,
+  match: typeof matchShortcutIn,
+  target: Window = window,
+  // The default is evaluated at registration, before user scripts can shadow `parent` with a lexical binding.
+  post: (message: { type: string; action: ShortcutAction }) => void = (
+    (owner: Window) => (message: unknown) =>
+      owner.postMessage(message, "*")
+  )(parent),
+  trusted: (event: KeyboardEvent) => boolean = (event) => event.isTrusted,
+): void {
+  target.addEventListener(
+    "keydown",
+    (event) => {
+      if (!trusted(event)) return
+      const action = match(shortcuts, event)
+      if (!action) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      post({ type: messageType, action })
+    },
+    { capture: true },
+  )
+}
+
+export function shortcutForwarderScript(messageType: string): string {
+  return `(${forwardShortcuts})(${JSON.stringify(messageType)}, ${JSON.stringify(SHORTCUTS)}, ${matchShortcutIn})`
+}
+
+export function injectShortcutForwarder(html: string, script: string): string {
+  const tag = `<script>${script.replace(/<\/script/gi, (closing) => `<\\/${closing.slice(2)}`)}</script>`
+  const doctype = /^\s*<!doctype[^>]*>/i.exec(html)?.[0] ?? ""
+  return doctype + tag + html.slice(doctype.length)
 }

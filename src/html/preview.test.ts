@@ -2,7 +2,10 @@ import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { resolve } from "node:path"
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest"
-import { HTML_PREVIEW_READY, HTML_SANDBOX_PAGE } from "../htmlPreview"
+import { HTML_PREVIEW_READY, HTML_PREVIEW_SHORTCUT, HTML_SANDBOX_PAGE } from "../htmlPreview"
+import { injectShortcutForwarder, shortcutForwarderScript } from "../shortcuts"
+
+const forwarded = (html: string) => injectShortcutForwarder(html, shortcutForwarderScript(HTML_PREVIEW_SHORTCUT))
 
 const { JSDOM } = createRequire(resolve("package.json"))("jsdom") as {
   JSDOM: new (
@@ -87,7 +90,15 @@ describe("HTML preview isolation boundary", () => {
     const post = vi.spyOn(frame.contentWindow, "postMessage").mockImplementation(() => {})
     expect(post).not.toHaveBeenCalled()
     frame.dispatchEvent(new Event("load"))
-    expect(post).toHaveBeenCalledWith({ type: "RENDER_HTML", html, readyType: HTML_PREVIEW_READY }, "*")
+    expect(post).toHaveBeenCalledWith(
+      {
+        type: "RENDER_HTML",
+        html: forwarded(html),
+        readyType: HTML_PREVIEW_READY,
+        shortcutType: HTML_PREVIEW_SHORTCUT,
+      },
+      "*",
+    )
     expect(document.body.innerHTML).not.toContain("日本語の mock")
 
     const sandbox = new JSDOM(sandboxHtml, {
@@ -108,7 +119,7 @@ describe("HTML preview isolation boundary", () => {
       )
       const documentFrame = sandbox.window.document.querySelector("iframe")
       assert(documentFrame)
-      expect(documentFrame.srcdoc).toBe(html)
+      expect(documentFrame.srcdoc).toBe(forwarded(html))
       expect(documentFrame.getAttribute("sandbox")).toBe("allow-scripts")
       expect(reply).toHaveBeenCalledWith({ type: HTML_PREVIEW_READY }, "chrome-extension://snaplayer-test")
 
@@ -153,7 +164,12 @@ describe("HTML preview isolation boundary", () => {
     expect(document.querySelectorAll("iframe")).toHaveLength(1)
     expect(post).toHaveBeenCalledTimes(1)
     expect(post).toHaveBeenCalledWith(
-      { type: "RENDER_HTML", html: "<h1>Allowed mock</h1>", readyType: HTML_PREVIEW_READY },
+      {
+        type: "RENDER_HTML",
+        html: forwarded("<h1>Allowed mock</h1>"),
+        readyType: HTML_PREVIEW_READY,
+        shortcutType: HTML_PREVIEW_SHORTCUT,
+      },
       "*",
     )
   })
@@ -172,7 +188,7 @@ describe("HTML preview isolation boundary", () => {
         new sandbox.window.MessageEvent("message", {
           source: sandbox.window,
           origin: "chrome-extension://snaplayer-test",
-          data: { type: "RENDER_HTML", html: "<h1>Mock</h1>", readyType: "RENAMED_READY" },
+          data: { type: "RENDER_HTML", html: "<h1>Mock</h1>", readyType: "RENAMED_READY", shortcutType: "S" },
         }),
       )
       expect(reply).toHaveBeenCalledWith({ type: "RENAMED_READY" }, "chrome-extension://snaplayer-test")
@@ -181,39 +197,147 @@ describe("HTML preview isolation boundary", () => {
     }
   })
 
-  it.each(["parent", "origin", "payload", "missing ready type", "invalid ready type", "empty ready type"])(
-    "sandbox rejects a message with an invalid %s",
-    (invalid) => {
+  it.each([
+    "parent",
+    "origin",
+    "payload",
+    "missing ready type",
+    "invalid ready type",
+    "empty ready type",
+    "missing shortcut type",
+    "invalid shortcut type",
+    "empty shortcut type",
+  ])("sandbox rejects a message with an invalid %s", (invalid) => {
+    const sandbox = new JSDOM(sandboxHtml, {
+      url: "chrome-extension://snaplayer-test/html-sandbox.html",
+      runScripts: "outside-only",
+    })
+    try {
+      const script = sandbox.window.document.querySelector("script")?.textContent
+      assert(script)
+      sandbox.window.eval(script)
+      sandbox.window.dispatchEvent(
+        new sandbox.window.MessageEvent("message", {
+          source: invalid === "parent" ? null : sandbox.window,
+          origin: invalid === "origin" ? "https://example.com" : "chrome-extension://snaplayer-test",
+          data: {
+            type: "RENDER_HTML",
+            html: invalid === "payload" ? 42 : "<h1>Mock</h1>",
+            shortcutType:
+              invalid === "missing shortcut type"
+                ? undefined
+                : invalid === "invalid shortcut type"
+                  ? 42
+                  : invalid === "empty shortcut type"
+                    ? ""
+                    : HTML_PREVIEW_SHORTCUT,
+            readyType:
+              invalid === "missing ready type"
+                ? undefined
+                : invalid === "invalid ready type"
+                  ? 42
+                  : invalid === "empty ready type"
+                    ? ""
+                    : HTML_PREVIEW_READY,
+          },
+        }),
+      )
+      expect(sandbox.window.document.querySelectorAll("iframe")).toHaveLength(0)
+      sandbox.window.dispatchEvent(
+        new sandbox.window.MessageEvent("message", {
+          source: sandbox.window,
+          origin: "chrome-extension://snaplayer-test",
+          data: {
+            type: "RENDER_HTML",
+            html: "<h1>Mock</h1>",
+            readyType: HTML_PREVIEW_READY,
+            shortcutType: HTML_PREVIEW_SHORTCUT,
+          },
+        }),
+      )
+      expect(sandbox.window.document.querySelectorAll("iframe")).toHaveLength(1)
+    } finally {
+      sandbox.window.close()
+    }
+  })
+
+  describe("shortcut relay", () => {
+    const extensionOrigin = "chrome-extension://snaplayer-test"
+
+    function renderedSandboxFrame() {
+      request()
+      const frame = document.querySelector("iframe")
+      assert(frame?.contentWindow)
+      return frame.contentWindow
+    }
+
+    it("relays a shortcut from the sandbox frame to the parent once", () => {
+      const sandboxWindow = renderedSandboxFrame()
+      const toParent = vi.spyOn(window.parent, "postMessage").mockImplementation(() => {})
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          source: sandboxWindow,
+          origin: "null",
+          data: { type: HTML_PREVIEW_SHORTCUT, action: "toggleFit", extra: "dropped" },
+        }),
+      )
+      expect(toParent).toHaveBeenCalledExactlyOnceWith({ type: HTML_PREVIEW_SHORTCUT, action: "toggleFit" }, "*")
+    })
+
+    it.each([
+      ["the host window", () => window, "null", HTML_PREVIEW_SHORTCUT],
+      ["another origin", (w: Window) => w, "https://example.com", HTML_PREVIEW_SHORTCUT],
+      ["another message type", (w: Window) => w, "null", "OTHER"],
+    ])("does not relay a message from %s", (_name, source, origin, type) => {
+      const sandboxWindow = renderedSandboxFrame()
+      const toParent = vi.spyOn(window.parent, "postMessage").mockImplementation(() => {})
+      window.dispatchEvent(
+        new MessageEvent("message", { source: source(sandboxWindow), origin, data: { type, action: "toggleFit" } }),
+      )
+      expect(toParent).not.toHaveBeenCalled()
+    })
+
+    it("sandbox page relays a shortcut from its inner frame with the extension origin", () => {
       const sandbox = new JSDOM(sandboxHtml, {
-        url: "chrome-extension://snaplayer-test/html-sandbox.html",
+        url: `${extensionOrigin}/html-sandbox.html`,
         runScripts: "outside-only",
       })
       try {
+        const toParent = vi.spyOn(sandbox.window.parent, "postMessage").mockImplementation(() => {})
         const script = sandbox.window.document.querySelector("script")?.textContent
         assert(script)
         sandbox.window.eval(script)
+        const dispatch = (source: unknown, data: unknown) =>
+          sandbox.window.dispatchEvent(
+            new sandbox.window.MessageEvent("message", { source: source as Window, origin: "null", data }),
+          )
         sandbox.window.dispatchEvent(
           new sandbox.window.MessageEvent("message", {
-            source: invalid === "parent" ? null : sandbox.window,
-            origin: invalid === "origin" ? "https://example.com" : "chrome-extension://snaplayer-test",
+            source: sandbox.window,
+            origin: extensionOrigin,
             data: {
               type: "RENDER_HTML",
-              html: invalid === "payload" ? 42 : "<h1>Mock</h1>",
-              readyType:
-                invalid === "missing ready type"
-                  ? undefined
-                  : invalid === "invalid ready type"
-                    ? 42
-                    : invalid === "empty ready type"
-                      ? ""
-                      : HTML_PREVIEW_READY,
+              html: "<h1>Mock</h1>",
+              readyType: HTML_PREVIEW_READY,
+              shortcutType: "CUSTOM_SHORTCUT",
             },
           }),
         )
-        expect(sandbox.window.document.querySelectorAll("iframe")).toHaveLength(0)
+        toParent.mockClear()
+        const inner = sandbox.window.document.querySelector("iframe")?.contentWindow
+        assert(inner)
+        dispatch(sandbox.window, { type: "CUSTOM_SHORTCUT", action: "toggleFit" })
+        dispatch(inner, { type: "OTHER", action: "toggleFit" })
+        dispatch(inner, { type: HTML_PREVIEW_SHORTCUT, action: "toggleFit" })
+        expect(toParent).not.toHaveBeenCalled()
+        dispatch(inner, { type: "CUSTOM_SHORTCUT", action: "toggleFit", extra: 1 })
+        expect(toParent).toHaveBeenCalledExactlyOnceWith(
+          { type: "CUSTOM_SHORTCUT", action: "toggleFit" },
+          extensionOrigin,
+        )
       } finally {
         sandbox.window.close()
       }
-    },
-  )
+    })
+  })
 })
