@@ -334,6 +334,30 @@ describe("ImageOverlay", () => {
       expect(screen.getByTitle("HTML preview")).toHaveStyle({ width, height })
     })
 
+    it("fits the layer to the viewport and restores its previous placement", () => {
+      const originalWidth = window.innerWidth
+      const originalHeight = window.innerHeight
+      vi.stubGlobal("innerWidth", 1000)
+      vi.stubGlobal("innerHeight", 700)
+      try {
+        render(<ImageOverlay source={{ kind: "html", html: "<h1>Mock</h1>" }} onDelete={mockOnDelete} />)
+        const layer = screen.getByRole("group", { name: "Draggable layer overlay" })
+        const original = { left: "100px", top: "100px", width: "640px", height: "480px" }
+        expect(layer).toHaveStyle(original)
+
+        fireEvent.click(screen.getByRole("button", { name: "Fit to Viewport" }))
+        expect(layer).toHaveStyle({ left: "0px", top: "0px", width: "1000px" })
+        expect(screen.queryByRole("button", { name: "Fit to Viewport" })).not.toBeInTheDocument()
+
+        fireEvent.click(screen.getByRole("button", { name: "Restore size" }))
+        expect(layer).toHaveStyle(original)
+        expect(screen.getByRole("button", { name: "Fit to Viewport" })).toBeInTheDocument()
+      } finally {
+        vi.stubGlobal("innerWidth", originalWidth)
+        vi.stubGlobal("innerHeight", originalHeight)
+      }
+    })
+
     it("changes the viewport width without scaling or reloading the HTML", () => {
       render(<ImageOverlay source={{ kind: "html", html: "<h1>Mock</h1>" }} onDelete={mockOnDelete} />)
       const frame = screen.getByTitle("HTML preview")

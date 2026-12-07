@@ -83,10 +83,6 @@ export const ImageToolbar = ({ state, dispatch, onDelete, onMoveStart }: ImageTo
     viewportHeight: window.innerHeight,
   })
   const [isToolbarExpand, setIsToolbarExpand] = useState(true)
-  const [preExpandSnapshot, setPreExpandSnapshot] = useState<{
-    position: { x: number; y: number }
-    size: { width: number; height: number }
-  } | null>(null)
 
   useLayoutEffect(() => {
     const toolbar = toolbarRef.current
@@ -178,24 +174,17 @@ export const ImageToolbar = ({ state, dispatch, onDelete, onMoveStart }: ImageTo
         {/* Fit image to Viewport toggle */}
         <button
           type="button"
-          onClick={() => {
-            if (preExpandSnapshot === null) {
-              setPreExpandSnapshot({ position: state.position, size: state.size })
-              const width = window.innerWidth
-              const height = state.lockAspectRatio ? Math.round(width / state.aspectRatio) : window.innerHeight
-              dispatch({ type: "SET_SIZE", payload: { width, height } })
-              dispatch({ type: "SET_POSITION", payload: { x: 0, y: 0 } })
-            } else {
-              dispatch({ type: "SET_SIZE", payload: preExpandSnapshot.size })
-              dispatch({ type: "SET_POSITION", payload: preExpandSnapshot.position })
-              setPreExpandSnapshot(null)
-            }
-          }}
-          title={preExpandSnapshot ? "Restore size" : "Fit to Viewport"}
-          aria-label={preExpandSnapshot ? "Restore size" : "Fit to Viewport"}
+          onClick={() =>
+            dispatch({
+              type: "TOGGLE_FIT_VIEWPORT",
+              payload: { viewport: { width: window.innerWidth, height: window.innerHeight } },
+            })
+          }
+          title={state.fitSnapshot ? "Restore size" : "Fit to Viewport"}
+          aria-label={state.fitSnapshot ? "Restore size" : "Fit to Viewport"}
           className={buttonCva({ color: "natural", rightSpace: false })}
         >
-          {preExpandSnapshot ? <CollapseIcon /> : <ExpandIcon />}
+          {state.fitSnapshot ? <CollapseIcon /> : <ExpandIcon />}
         </button>
         {/* Visibility toggle */}
         <button

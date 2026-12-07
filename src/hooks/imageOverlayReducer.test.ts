@@ -16,6 +16,7 @@ describe("imageOverlayReducer", () => {
         lockAspectRatio: true,
         opacity: 100,
         isVisibleImage: true,
+        fitSnapshot: null,
       })
     })
   })
@@ -115,6 +116,46 @@ describe("imageOverlayReducer", () => {
       const newState = imageOverlayReducer(state, action)
 
       expect(newState.isVisibleImage).toBe(false)
+    })
+  })
+
+  describe("TOGGLE_FIT_VIEWPORT", () => {
+    const viewport = { width: 1200, height: 700 }
+    const start: ImageOverlayState = {
+      ...IMAGE_OVELAY_INITIAL_STATE,
+      position: { x: 30, y: 40 },
+      size: { width: 320, height: 240 },
+      aspectRatio: 4 / 3,
+    }
+
+    it("should fit to the viewport width and derive the height from the aspect ratio when locked", () => {
+      const fitted = imageOverlayReducer(
+        { ...start, lockAspectRatio: true },
+        { type: "TOGGLE_FIT_VIEWPORT", payload: { viewport } },
+      )
+
+      expect(fitted.size).toEqual({ width: 1200, height: 900 })
+      expect(fitted.position).toEqual({ x: 0, y: 0 })
+    })
+
+    it("should fit to the whole viewport when the aspect ratio is unlocked", () => {
+      const fitted = imageOverlayReducer(
+        { ...start, lockAspectRatio: false },
+        { type: "TOGGLE_FIT_VIEWPORT", payload: { viewport } },
+      )
+
+      expect(fitted.size).toEqual({ width: 1200, height: 700 })
+      expect(fitted.position).toEqual({ x: 0, y: 0 })
+    })
+
+    it("should restore the exact previous position and size when toggled again", () => {
+      const action: ImageOverlayAction = { type: "TOGGLE_FIT_VIEWPORT", payload: { viewport } }
+
+      const restored = imageOverlayReducer(imageOverlayReducer(start, action), action)
+
+      expect(restored.position).toEqual({ x: 30, y: 40 })
+      expect(restored.size).toEqual({ width: 320, height: 240 })
+      expect(restored.fitSnapshot).toBeNull()
     })
   })
 

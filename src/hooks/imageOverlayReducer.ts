@@ -15,6 +15,7 @@ export type ImageOverlayState = {
   lockAspectRatio: boolean
   opacity: number
   isVisibleImage: boolean
+  fitSnapshot: { position: Position; size: Size } | null
 }
 
 export const IMAGE_OVELAY_INITIAL_STATE: ImageOverlayState = {
@@ -24,6 +25,7 @@ export const IMAGE_OVELAY_INITIAL_STATE: ImageOverlayState = {
   lockAspectRatio: true,
   opacity: 100,
   isVisibleImage: true,
+  fitSnapshot: null,
 }
 
 export type ImageOverlayAction =
@@ -34,6 +36,7 @@ export type ImageOverlayAction =
   | { type: "TOGGLE_LOCK_ASPECT_RATIO" }
   | { type: "SET_OPACITY"; payload: number }
   | { type: "TOGGLE_VISIBILITY" }
+  | { type: "TOGGLE_FIT_VIEWPORT"; payload: { viewport: Size } }
 
 export function imageOverlayReducer(state: ImageOverlayState, action: ImageOverlayAction): ImageOverlayState {
   switch (action.type) {
@@ -52,6 +55,18 @@ export function imageOverlayReducer(state: ImageOverlayState, action: ImageOverl
       return { ...state, lockAspectRatio: !state.lockAspectRatio }
     case "TOGGLE_VISIBILITY":
       return { ...state, isVisibleImage: !state.isVisibleImage }
+    case "TOGGLE_FIT_VIEWPORT": {
+      if (state.fitSnapshot) {
+        return { ...state, position: state.fitSnapshot.position, size: state.fitSnapshot.size, fitSnapshot: null }
+      }
+      const { width, height } = action.payload.viewport
+      return {
+        ...state,
+        fitSnapshot: { position: state.position, size: state.size },
+        size: { width, height: state.lockAspectRatio ? Math.round(width / state.aspectRatio) : height },
+        position: { x: 0, y: 0 },
+      }
+    }
     case "SET_OPACITY": {
       return { ...state, opacity: action.payload }
     }
