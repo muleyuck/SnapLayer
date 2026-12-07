@@ -78,13 +78,15 @@ Resizing HTML changes its viewport dimensions so responsive layouts reflow inste
 
 Drag any of the four outer edges to move an image, SVG or HTML layer. The square handles resize it. The toolbar stays within the viewport and its background remains draggable when the edges are offscreen. Buttons and inputs keep their normal actions.
 
-Click an edge, the toolbar background or a resize handle to focus the layer. Shortcuts apply while the layer or its controls are focused; editing a toolbar input keeps its native key behavior. Keys pressed inside an HTML mockup are handled by that HTML.
+Click an edge, the toolbar background or a resize handle to focus the layer. Shortcuts apply while the layer or its controls are focused; editing a toolbar input keeps its native key behavior. While a layer exists, Alt+Shift+H and Alt+Shift+F also work from the page and from the HTML layer's top document, but not inside iframes within either. With no layer, SnapLayer does not touch key input.
 
 | Key | Action |
 |-----|--------|
 | Arrow keys | Move overlay 1 px |
 | Shift + Arrow keys | Move overlay 10 px |
 | Backspace / Delete | Remove overlay |
+| Alt+Shift+H (Mac: ⌥⇧H) | Hide or show the layer |
+| Alt+Shift+F (Mac: ⌥⇧F) | Toggle fit to viewport |
 | Cmd/Ctrl + V | Paste image, SVG source or HTML source from clipboard |
 
 ## Privacy

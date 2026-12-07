@@ -26,9 +26,15 @@ function receiver() {
   top.postMessage({ securityRun: run, kind: "receiver-ready" }, location.origin)
 }
 
+function shortcutSender() {
+  const run = new URL(location.href).searchParams.get("run")
+  top.postMessage({ type: "SNAPLAYER_SHORTCUT", action: "toggleVisibility" }, "*")
+  top.postMessage({ securityRun: run, kind: "sender-ran" }, location.origin)
+}
+
 const server = createServer((request, response) => {
   const url = new URL(request.url, "http://127.0.0.1")
-  if (request.method !== "GET" || !["/", "/receiver"].includes(url.pathname)) {
+  if (request.method !== "GET" || !["/", "/receiver", "/shortcut-sender"].includes(url.pathname)) {
     response.writeHead(404).end()
     return
   }
@@ -37,7 +43,7 @@ const server = createServer((request, response) => {
   response.end(
     url.pathname === "/"
       ? '<!doctype html><title>SnapLayer security check</title><p id="private-page-data">Comparison page data</p>'
-      : `<!doctype html><title>Replacement frame</title><script>(${receiver.toString()})()</script>`,
+      : `<!doctype html><title>Replacement frame</title><script>(${(url.pathname === "/receiver" ? receiver : shortcutSender).toString()})()</script>`,
   )
 })
 
@@ -347,6 +353,139 @@ async function main() {
     } finally {
       await evaluate(sessionId, "clearInterval(forgery)")
     }
+  })
+
+  const shadow = 'document.getElementById("snapLayer-host").shadowRoot'
+  const layerDisplay = () => evaluate(sessionId, `${shadow}.querySelector("iframe").style.display`)
+  const pressShortcut = async (code, key, windowsVirtualKeyCode) => {
+    const event = { modifiers: 9, code, key, windowsVirtualKeyCode }
+    await connection.send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...event }, sessionId)
+    await connection.send("Input.dispatchKeyEvent", { type: "keyUp", ...event }, sessionId)
+  }
+  const pressHide = () => pressShortcut("KeyH", "H", 72)
+  // Records Alt+Shift+H seen by the page; capture on window, so it runs after SnapLayer's earlier-registered listener.
+  const watchPageKeys = () =>
+    evaluate(
+      sessionId,
+      `(() => {
+        if (globalThis.pageKeyHandler) removeEventListener("keydown", pageKeyHandler, true);
+        globalThis.pageKeys = [];
+        globalThis.pageKeyHandler = (event) => { if (event.code === "KeyH") pageKeys.push(event.isTrusted) };
+        addEventListener("keydown", pageKeyHandler, true);
+      })()`,
+    )
+  const pageKeys = () => evaluate(sessionId, "pageKeys.length")
+  const deleteLayer = async () => {
+    await evaluate(
+      sessionId,
+      `document.getElementById("snapLayer-host")?.shadowRoot?.querySelector('[aria-label="Delete"]')?.click()`,
+    )
+    await until(() => evaluate(sessionId, '!document.getElementById("snapLayer-host")'), "layer removal")
+    await delay(100)
+  }
+  const addShortcutHtml = async () => {
+    await run("globalThis.results = []")
+    const html = `<!doctype html><body style="margin:0"><input style="position:fixed;inset:0;width:100%;height:100%" aria-label="key target"><script>const report = (kind) => top.postMessage({ securityRun: ${JSON.stringify(runId)}, kind }, ${JSON.stringify(origin)}); document.querySelector("input").addEventListener("focus", () => report("input-focused")); report("shortcut-html-ready")</script><script>const parent = document.body</script>`
+    await evaluate(
+      extensionPageSession,
+      `(async () => {
+        const [tab] = await chrome.tabs.query({ url: ${JSON.stringify(`${origin}/*`)} });
+        await chrome.tabs.sendMessage(tab.id, ${JSON.stringify({ type: "ADD_HTML", html })});
+      })()`,
+    )
+    await until(() => run('results.some(result => result.kind === "shortcut-html-ready")'), "shortcut HTML layer")
+    await delay(300)
+  }
+
+  await check("Alt+Shift+H reaches the page while no layer exists", async () => {
+    // The earlier checks leave a layer behind; clear it so the page is back to its own key handling.
+    if (await evaluate(sessionId, '!!document.getElementById("snapLayer-host")')) await deleteLayer()
+    await connection.send("Target.activateTarget", { targetId })
+    await watchPageKeys()
+    await pressHide()
+    await until(async () => (await pageKeys()) === 1, "page keydown without a layer")
+  })
+
+  await check("a key pressed inside the HTML layer toggles it", async () => {
+    // Registered before the layer mounts, so it runs ahead of SnapLayer's listener and sees any key that reaches the page.
+    await watchPageKeys()
+    await addShortcutHtml()
+    const rect = await evaluate(
+      sessionId,
+      `(() => { const { left, top, width, height } = ${shadow}.querySelector("iframe").getBoundingClientRect(); return { left, top, width, height } })()`,
+    )
+    const point = { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) }
+    const click = (type) =>
+      connection.send("Input.dispatchMouseEvent", { type, ...point, button: "left", clickCount: 1 }, sessionId)
+    await click("mousePressed")
+    await click("mouseReleased")
+    await until(
+      () => run('results.some(result => result.kind === "input-focused")'),
+      "focus inside the HTML layer's input",
+    )
+    await pressHide()
+    await until(async () => (await layerDisplay()) === "none", "layer hidden by a key inside the HTML")
+    assert.equal(await pageKeys(), 0, "a key reached the page's own document")
+    await until(
+      () => evaluate(sessionId, `${shadow}.activeElement === null && document.activeElement === document.body`),
+      "focus back on the page after hiding",
+    )
+    // With focus back on the page, the second press reaches the page's document before SnapLayer shows the layer.
+    await pressHide()
+    await until(async () => (await layerDisplay()) === "block", "layer shown by a second key press")
+    assert.equal(await pageKeys(), 1, "the second key did not reach the page's document")
+  })
+
+  await check("a key pressed in the page toggles the layer and is not seen by later page listeners", async () => {
+    await evaluate(
+      sessionId,
+      `(() => { const input = document.createElement("input"); input.id = "page-input"; document.body.append(input); input.focus() })()`,
+    )
+    await watchPageKeys()
+    await pressHide()
+    await until(async () => (await layerDisplay()) === "none", "layer hidden by a page key")
+    assert.equal(await pageKeys(), 0, "a later page listener saw the key")
+    await pressHide()
+    await until(async () => (await layerDisplay()) === "block", "layer shown again")
+  })
+
+  await check("the host page cannot forge a shortcut message", async () => {
+    assert.equal(await layerDisplay(), "block", "the layer was not visible before the forgery")
+    const forge = (statement) =>
+      evaluate(
+        sessionId,
+        `(() => {
+          const data = { type: "SNAPLAYER_SHORTCUT", action: "toggleVisibility" };
+          const frame = ${shadow}.querySelector("iframe");
+          ${statement}
+        })()`,
+      )
+    await forge(
+      `dispatchEvent(new MessageEvent("message", { data, origin: ${JSON.stringify(extensionOrigin)}, source: frame.contentWindow }))`,
+    )
+    await delay(500)
+    assert.equal(await layerDisplay(), "block", "a synthetic message event hid the layer")
+    await forge('postMessage(data, "*")')
+    await delay(500)
+    assert.equal(await layerDisplay(), "block", "window.postMessage hid the layer")
+  })
+
+  await check("a navigated preview frame cannot send a shortcut", async () => {
+    await run("globalThis.results = []")
+    await evaluate(
+      sessionId,
+      `${shadow}.querySelector("iframe").src = ${JSON.stringify(`${origin}/shortcut-sender?run=${runId}`)}`,
+    )
+    await until(() => run('results.some(result => result.kind === "sender-ran")'), "navigated frame")
+    await delay(500)
+    assert.equal(await layerDisplay(), "block", "the navigated frame hid the layer")
+  })
+
+  await check("Alt+Shift+H reaches the page again after the layer is deleted", async () => {
+    await deleteLayer()
+    await watchPageKeys()
+    await pressHide()
+    await until(async () => (await pageKeys()) === 1, "page keydown after deleting the layer")
   })
 
   await check("hidden move edges let page clicks through until the image layer is hovered", async () => {

@@ -386,6 +386,25 @@ describe("ImageOverlay", () => {
       expect(frame).toBeVisible()
     })
 
+    it("hides the HTML layer when its frame relays a toggleVisibility shortcut", () => {
+      const getURL = vi.mocked(chrome.runtime.getURL)
+      const original = getURL.getMockImplementation()
+      getURL.mockImplementation((path: string) => `https://snaplayer-extension.test/${path}`)
+      render(<ImageOverlay source={{ kind: "html", html: "<h1>Mock</h1>" }} onDelete={mockOnDelete} />)
+      const frame = screen.getByTitle("HTML preview") as HTMLIFrameElement
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            data: { type: "SNAPLAYER_SHORTCUT", action: "toggleVisibility" },
+            origin: "https://snaplayer-extension.test",
+            source: frame.contentWindow,
+          }),
+        )
+      })
+      expect(frame).not.toBeVisible()
+      getURL.mockImplementation(original as (path: string) => string)
+    })
+
     it("keeps resize pointer events on the comparison page while allowing HTML interaction afterward", () => {
       render(<ImageOverlay source={{ kind: "html", html: "<h1>Mock</h1>" }} onDelete={mockOnDelete} />)
       const frame = screen.getByTitle("HTML preview")

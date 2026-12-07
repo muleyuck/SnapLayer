@@ -171,6 +171,7 @@ export function ImageOverlay({ source, onDelete }: ImageOverlayProps) {
         opacity={state.opacity}
         visible={state.isVisibleImage}
         interactive={!isDragging && !isResizing}
+        onShortcut={runShortcut}
         onNaturalSize={handleNaturalSize}
       />
       {state.isVisibleImage &&

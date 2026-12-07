@@ -3,8 +3,10 @@ import {
   HTML_PREVIEW_PAGE,
   HTML_PREVIEW_READY,
   HTML_PREVIEW_REQUEST_PARAM,
+  HTML_PREVIEW_SHORTCUT,
   type HtmlPreviewRequest,
 } from "@/htmlPreview"
+import { isShortcutAction, isTrustedEvent, type ShortcutAction } from "@/shortcuts"
 
 interface HtmlPreviewProps {
   html: string
@@ -13,9 +15,10 @@ interface HtmlPreviewProps {
   opacity: number
   visible: boolean
   interactive: boolean
+  onShortcut: (action: ShortcutAction) => void
 }
 
-export function HtmlPreview({ html, width, height, opacity, visible, interactive }: HtmlPreviewProps) {
+export function HtmlPreview({ html, width, height, opacity, visible, interactive, onShortcut }: HtmlPreviewProps) {
   const frameRef = useRef<HTMLIFrameElement>(null)
   const [error, setError] = useState(false)
 
@@ -54,6 +57,30 @@ export function HtmlPreview({ html, width, height, opacity, visible, interactive
       window.clearTimeout(timeout)
     }
   }, [html])
+
+  useEffect(() => {
+    if (visible) return
+    const frame = frameRef.current
+    // Chrome keeps focus in a frame hidden with display: none, so keys would keep going to the hidden HTML.
+    if (frame && (frame.getRootNode() as Document | ShadowRoot).activeElement === frame) frame.blur()
+  }, [visible])
+
+  useEffect(() => {
+    // The host page can post to this window and read the open shadow root, so the sender is pinned by
+    // trust, frame window and extension origin; only the preview page can satisfy all three.
+    const extensionOrigin = new URL(chrome.runtime.getURL("")).origin
+    const handleMessage = (event: MessageEvent) => {
+      if (!isTrustedEvent(event)) return
+      if (event.source !== frameRef.current?.contentWindow || event.origin !== extensionOrigin) return
+      const data: unknown = event.data
+      if (typeof data !== "object" || data === null) return
+      const { type, action } = data as { type?: unknown; action?: unknown }
+      if (type !== HTML_PREVIEW_SHORTCUT || !isShortcutAction(action)) return
+      onShortcut(action)
+    }
+    window.addEventListener("message", handleMessage)
+    return () => window.removeEventListener("message", handleMessage)
+  }, [onShortcut])
 
   return (
     <>
