@@ -16,8 +16,8 @@ jobs:
     permissions:
       contents: read
     uses: muleyuck/github-actions/.github/workflows/ci-node-pnpm.yml@v1
-  html-security:
-    name: HTML security
+  chrome-checks:
+    name: Chrome checks
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -45,3 +45,9 @@ jobs:
         env:
           CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
         run: node scripts/check-html-security.mjs
+      - name: Check layer behavior
+        # Runs after a security failure too, so one run reports both.
+        if: ${{ !cancelled() }}
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+        run: node scripts/check-layer-behavior.mjs
