@@ -2,6 +2,7 @@ import { type ReactElement, useEffect, useMemo } from "react"
 import { HtmlPreview } from "@/components/HtmlPreview"
 import type { ImageOverlayState } from "@/hooks/imageOverlayReducer"
 import type { LayerSource } from "@/layer"
+import type { ShortcutAction } from "@/shortcuts"
 import { processSvgImage } from "@/utils/processSvgImage"
 
 interface ImageContentProps {
@@ -37,6 +38,7 @@ function ImageContent({ dataUrl, size, opacity, visible, onNaturalSize }: ImageC
 interface LayerContentProps extends Omit<ImageContentProps, "dataUrl"> {
   source: LayerSource
   interactive: boolean
+  onShortcut: (action: ShortcutAction) => void
 }
 
 export function LayerContent({
@@ -45,6 +47,7 @@ export function LayerContent({
   opacity,
   visible,
   interactive,
+  onShortcut,
   onNaturalSize,
 }: LayerContentProps): ReactElement {
   switch (source.kind) {
@@ -67,6 +70,7 @@ export function LayerContent({
           opacity={opacity}
           visible={visible}
           interactive={interactive}
+          onShortcut={onShortcut}
         />
       )
   }

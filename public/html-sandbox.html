@@ -14,13 +14,21 @@
       addEventListener("message", (event) => {
         if (initialized || event.source !== parent || event.origin !== `chrome-extension://${location.host}` ||
             event.data?.type !== "RENDER_HTML" || typeof event.data.html !== "string" ||
-            typeof event.data.readyType !== "string" || event.data.readyType.length === 0) return
+            typeof event.data.readyType !== "string" || event.data.readyType.length === 0 ||
+            typeof event.data.shortcutType !== "string" || event.data.shortcutType.length === 0) return
         initialized = true
         const frame = document.createElement("iframe")
         frame.title = "HTML document"
         frame.setAttribute("sandbox", "allow-scripts")
         frame.srcdoc = event.data.html
         document.body.appendChild(frame)
+        const { origin } = event
+        const { shortcutType } = event.data
+        addEventListener("message", (relayed) => {
+          if (relayed.source === frame.contentWindow && relayed.data?.type === shortcutType) {
+            parent.postMessage({ type: shortcutType, action: relayed.data.action }, origin)
+          }
+        })
         parent.postMessage({ type: event.data.readyType }, event.origin)
       })
     </script>

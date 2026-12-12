@@ -10,6 +10,7 @@ const createMockState = (overrides: Partial<ImageOverlayState> = {}): ImageOverl
   lockAspectRatio: true,
   opacity: 100,
   isVisibleImage: true,
+  fitSnapshot: null,
   ...overrides,
 })
 

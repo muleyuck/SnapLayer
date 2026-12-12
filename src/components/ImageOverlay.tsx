@@ -1,10 +1,11 @@
 import { cva } from "class-variance-authority"
-import { useCallback, useReducer, useRef, useState } from "react"
+import { useCallback, useEffect, useReducer, useRef, useState } from "react"
 import { ImageToolbar } from "@/components/ImageToolbar"
 import { LayerContent } from "@/components/LayerContent"
 import { type ImageOverlayState, imageOverlayReducer } from "@/hooks/imageOverlayReducer"
 import { RESIZE_DIRECTIONS, useDragAndResize } from "@/hooks/useDragAndResize"
 import { LAYER_OPTIONS, type LayerSource } from "@/layer"
+import { isTrustedEvent, matchShortcut, type ShortcutAction } from "@/shortcuts"
 
 const MAX_Z_INDEX = 2147483647
 
@@ -116,6 +117,30 @@ export function ImageOverlay({ source, onDelete }: ImageOverlayProps) {
     dispatch({ type: "SET_ASPECT_RATIO", payload: size.width / size.height })
   }, [])
 
+  const runShortcut = useCallback((action: ShortcutAction) => {
+    if (action === "toggleVisibility") {
+      dispatch({ type: "TOGGLE_VISIBILITY" })
+    } else {
+      dispatch({
+        type: "TOGGLE_FIT_VIEWPORT",
+        payload: { viewport: { width: window.innerWidth, height: window.innerHeight } },
+      })
+    }
+  }, [])
+
+  useEffect(() => {
+    const handleWindowKeyDown = (event: KeyboardEvent) => {
+      if (!isTrustedEvent(event)) return
+      const action = matchShortcut(event)
+      if (!action) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      runShortcut(action)
+    }
+    window.addEventListener("keydown", handleWindowKeyDown, true)
+    return () => window.removeEventListener("keydown", handleWindowKeyDown, true)
+  }, [runShortcut])
+
   const showHandles = isHovered || isDragging || !!isResizing
 
   return (
@@ -146,6 +171,7 @@ export function ImageOverlay({ source, onDelete }: ImageOverlayProps) {
         opacity={state.opacity}
         visible={state.isVisibleImage}
         interactive={!isDragging && !isResizing}
+        onShortcut={runShortcut}
         onNaturalSize={handleNaturalSize}
       />
       {state.isVisibleImage &&
