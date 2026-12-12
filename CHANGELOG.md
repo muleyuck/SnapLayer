@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0](https://github.com/muleyuck/SnapLayer/compare/snap-layer-v0.5.0...snap-layer-v0.6.0) (2026-12-12)
+
+
+### Features
+
+* add Alt+Shift layer shortcuts that work only while a layer exists ([#170](https://github.com/muleyuck/SnapLayer/issues/170)) ([dd5c050](https://github.com/muleyuck/SnapLayer/commit/dd5c05060b35ce2cbd8d0a59e7162c30bcaf6954))
+
+
+### Bug Fixes
+
+* keep overlay layer usable while the page shows a modal drawer ([#164](https://github.com/muleyuck/SnapLayer/issues/164)) ([8d33c30](https://github.com/muleyuck/SnapLayer/commit/8d33c3096e351dacf833bb96fb59fdfe65554579))
+* keep typed width and height in toolbar inputs ([#166](https://github.com/muleyuck/SnapLayer/issues/166)) ([24ee0b8](https://github.com/muleyuck/SnapLayer/commit/24ee0b8dcc5b83cfc46173f63dff1c5aeaaf315f))
+
 ## [0.5.0](https://github.com/muleyuck/SnapLayer/compare/snap-layer-v0.4.1...snap-layer-v0.5.0) (2026-11-14)
 
 
