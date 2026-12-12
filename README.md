@@ -25,9 +25,9 @@ Perfect for designers comparing mockups, developers checking pixel-perfect imple
 - **JPEG/PNG & SVG Support** - Works with common image formats
 - **HTML Mockups** - Load a single HTML file with CSS, images and rendering scripts; change its viewport dimensions and scroll within the overlay
 - **Style Isolation** - Shadow DOM ensures no conflicts with host page styles
-- **Keyboard Shortcuts** - Move with arrow keys; Shift+arrow for 10 px jumps; Backspace or Delete to delete
+- **Keyboard Shortcuts** - Move with arrow keys; Shift+arrow for 10 px jumps; Backspace or Delete to delete; Alt+Shift+H to hide or show and Alt+Shift+F to fit, from anywhere on the page while a layer exists
 - **Clipboard Paste** - Paste images, SVG source or HTML source with Cmd/Ctrl+V
-- **Fit to Viewport** - Expand image to fill the viewport width and toggle back to original size
+- **Fit to Viewport** - Expand the layer to the viewport width (the whole viewport when the aspect ratio is unlocked) and toggle back to its original size
 - **Manual Size Input** - Type exact pixel dimensions directly in the toolbar
 
 ## Installation
@@ -41,8 +41,8 @@ Perfect for designers comparing mockups, developers checking pixel-perfect imple
 1. Clone or download this repository
 2. Build the extension:
    ```bash
-   npm install
-   npm run build
+   pnpm install
+   pnpm run build
    ```
 3. Open Chrome and navigate to `chrome://extensions/`
 4. Enable **Developer mode** (toggle in top-right corner)
@@ -68,10 +68,10 @@ Resizing HTML changes its viewport dimensions so responsive layouts reflow inste
 | Control | Description |
 |---------|-------------|
 | Width / Height | Enter exact pixel dimensions |
-| Expand Icon | Fit to viewport width (click again to restore) |
-| Opacity Slider | Adjust image transparency (0-100%) |
+| Expand Icon | Fit to viewport width, or the whole viewport when the aspect ratio is unlocked (click again to restore) |
+| Opacity Slider | Adjust layer transparency (0-100%) |
 | Lock Icon | Toggle aspect ratio lock |
-| Eye Icon | Toggle image visibility |
+| Eye Icon | Toggle layer visibility |
 | Trash Icon | Remove the overlay |
 
 ## Keyboard Shortcuts
