@@ -30,10 +30,10 @@
 
     { "matchManagers": ["npm"], "matchPackageNames": ["react", "react-dom", "@types/react", "@types/react-dom"], "groupName": "react", "automerge": false },
 
-    { "matchManagers": ["mise", "npm"], "matchPackageNames": ["pnpm"], "groupName": "pnpm toolchain", "automerge": false },
+    { "matchManagers": ["mise", "npm"], "matchPackageNames": ["pnpm"], "groupName": "pnpm toolchain", "automerge": true },
     { "matchManagers": ["mise", "npm"], "matchPackageNames": ["pnpm"], "matchUpdateTypes": ["major"], "enabled": false },
 
-    { "matchManagers": ["mise", "npm"], "matchPackageNames": ["node", "@types/node"], "groupName": "node toolchain", "automerge": false },
+    { "matchManagers": ["mise", "npm"], "matchPackageNames": ["node", "@types/node"], "groupName": "node toolchain", "automerge": true },
     { "matchManagers": ["mise", "npm"], "matchPackageNames": ["node", "@types/node"], "matchUpdateTypes": ["major"], "enabled": false },
 
     { "matchUpdateTypes": ["lockFileMaintenance"], "automerge": false, "minimumReleaseAge": null }
